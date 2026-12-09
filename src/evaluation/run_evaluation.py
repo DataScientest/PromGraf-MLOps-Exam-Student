@@ -15,7 +15,7 @@ DATASET_URL = "https://archive.ics.uci.edu/static/public/275/bike+sharing+datase
 API_EVALUATE_URL = "http://bike-api:8080/evaluate"
 API_PREDICT_URL = "http://bike-api:8080/predict"
 
-EVALUATION_SAMPLE_SIZE = 1000 # Nombre d'échantillons à utiliser pour chaque évaluation
+EVALUATION_SAMPLE_SIZE = 1000 # Number of samples used for each evaluation
 
 WEEKLY_PERIODS = {
     'week1_february': ('2011-01-29 00:00:00', '2011-02-07 23:00:00'),
@@ -34,7 +34,7 @@ DTEDAY_COL_NAME = 'dteday'
 COLUMNS_FOR_EVALUATION_PAYLOAD = ALL_MODEL_FEATS + [TARGET, DTEDAY_COL_NAME]
 
 
-# --- Fonctions d'ingestion et de préparation des données (alignées sur l'examen Evidently) ---
+# --- Data ingestion and preparation functions ---
 def _fetch_data() -> pd.DataFrame:
     """Fetches the bike sharing dataset and returns a DataFrame."""
     print("Fetching data from UCI archive...")

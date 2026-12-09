@@ -1,0 +1,4 @@
+# Tested together: Evidently 0.7.23 does not import with pandas 3
+evidently==0.7.23
+pandas==2.3.3
+# Add the other dependencies of your API here
