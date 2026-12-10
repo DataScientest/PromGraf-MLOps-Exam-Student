@@ -131,7 +131,7 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
 
 *   Vous devez avoir une alerte configurée dans Prometheus, comme demandé plus haut.
 *   **Configurez au moins une alerte directement dans l'interface de Grafana.** Cette alerte doit être basée sur une métrique ML (ex: si le RMSE du modèle dépasse un seuil, ou si votre métrique de dérive choisie indique un problème).
-    *   Une alerte créée dans l'interface n'existe que dans votre propre Grafana. Exportez-la au format YAML (bouton "Export rules", comme au chapitre 3) et placez-la dans `deployment/grafana/provisioning/alerting/alert_rules.yaml` : elle fait alors partie de votre archive et Grafana la charge au démarrage.
+    *   Une alerte créée dans l'interface n'existe que dans votre propre Grafana. Exportez-la au format YAML (bouton "Export rules", comme au chapitre 3) et placez-la dans `deployment/grafana/provisioning/alerting/alert_rules.yaml` : elle fait alors partie de votre archive et Grafana la charge au démarrage. Si elle utilise un "contact point" que vous avez créé, exportez-le aussi, comme au chapitre 3 : sinon, Grafana refuse de démarrer sur une autre machine. Utilisez une adresse fictive, car le fichier l'affiche en clair.
 
 **V. Simulation de Trafic et Évaluation :**
 
@@ -279,7 +279,7 @@ To succeed in this exam, you will need to implement the following points:
 
 *   You must have an alert configured in Prometheus, as requested above.
 *   **Configure at least one alert directly in the Grafana interface.** This alert should be based on an ML metric (e.g., if the model's RMSE exceeds a threshold, or if your chosen drift metric indicates a problem).
-    *   An alert created in the interface only exists in your own Grafana. Export it in YAML format ("Export rules" button, as in chapter 3) and place it in `deployment/grafana/provisioning/alerting/alert_rules.yaml`: it is then part of your archive and Grafana loads it at startup.
+    *   An alert created in the interface only exists in your own Grafana. Export it in YAML format ("Export rules" button, as in chapter 3) and place it in `deployment/grafana/provisioning/alerting/alert_rules.yaml`: it is then part of your archive and Grafana loads it at startup. If it uses a contact point that you created, export it as well, as in chapter 3: otherwise Grafana refuses to start on another machine. Use a fictitious address, because the file shows it in plain text.
 
 **V. Traffic Simulation and Evaluation:**
 
