@@ -4,8 +4,14 @@
 
 ```
 ├── deployment
-│   ├── prometheus/
-│   │   └── prometheus.yml
+│   ├── grafana/
+│   │   └── provisioning/
+│   │       ├── dashboards/
+│   │       │   └── dashboards.yaml
+│   │       └── datasources/
+│   │           └── datasources.yaml
+│   └── prometheus/
+│       └── prometheus.yml
 ├── src/
 │   ├── api/
 │   │   ├── Dockerfile
@@ -19,6 +25,8 @@
 └── Makefile
 ```
 
+> `make` n'est pas installé par défaut sur la machine virtuelle : `sudo apt-get update && sudo apt-get install -y make`.
+
 #### Contexte de l'Examen
 
 Vous êtes chargé(e) de mettre en place une solution de monitoring complète pour un modèle de prédiction du nombre de vélos partagés (`cnt`) basé sur le dataset "Bike Sharing UCI". L'objectif est de garantir que les performances du modèle et les dérives des données sont constamment surveillées, visualisées et alertables, avec un accent particulier sur l'automatisation de la création des dashboards Grafana.
@@ -29,7 +37,7 @@ Vous partirez du dépôt Git suivant :
 https://github.com/DataScientest/PromGraf-MLOps-Exam-Student
 ```
 
-Celui-ci qui contient une structure de base vide pour l'API et les configurations.
+Il contient une structure de base vide pour l'API et les configurations.
 
 **Variables clés du dataset :**
 *   **Variable cible (`target`) :** `cnt`
@@ -62,13 +70,13 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
 
 **II. Instrumentation de l'API et Collecte de Métriques dans Prometheus :**
 
-*   Dans le fichier `api/main.py` :
+*   Dans le fichier `src/api/main.py` :
     *   Définissez et incrémentez les métriques suivantes (utilisant `prometheus_client` et votre `CollectorRegistry`) :
         *   `api_requests_total` (Counter, avec labels `endpoint`, `method`, `status_code`).
         *   `api_request_duration_seconds` (Histogram, avec labels `endpoint`, `method`, `status_code`).
         *   `model_rmse_score` (Gauge, pour le Root Mean Squared Error du modèle de régression, mise à jour via l'endpoint `/evaluate`).
-        *   `model_mae_score` (Gauge, pour le Root Mean Squared Error du modèle de régression, mise à jour via l'endpoint `/evaluate`).
-        *   `model_r2_score` (Gauge, pour le Root Mean Squared Error du modèle de régression, mise à jour via l'endpoint `/evaluate`).
+        *   `model_mae_score` (Gauge, pour le Mean Absolute Error du modèle de régression, mise à jour via l'endpoint `/evaluate`).
+        *   `model_r2_score` (Gauge, pour le R² Score du modèle de régression, mise à jour via l'endpoint `/evaluate`).
         *   **Une métrique de votre choix :** Implémentez **une métrique supplémentaire jugée pertinente** pour le monitoring de ce modèle de régression et des dérives (par exemple, `model_mape_score`, `evidently_data_drift_detected_status` (Gauge), ou le score de dérive pour une feature spécifique). Justifiez brièvement (dans les commentaires du code ou un `README` rapide) pourquoi cette métrique est pertinente.
     *   Implémentez l'endpoint `/evaluate` :
         *   Il acceptera des données "courantes" pour une période (ex: une semaine de février).
@@ -76,6 +84,29 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
         *   Il exécutera un **rapport Evidently** (`RegressionPreset` ou `DataDriftPreset`) en utilisant les données de janvier (référence) et les données "courantes" fournies.
         *   **Il extraira le `RMSE`, `MAE`, `R2Score` et votre métrique de choix** des résultats du rapport Evidently (utilisez la documentation d'Evidently ou la structure des objets `Report` / `Snapshot` / `Metric` pour cela) et mettra à jour les `Gauge` ou `Counter` Prometheus correspondants.
         *   la class `EvaluationReportOutput` vous donne un exemple de format de sortie attendu.
+
+        > **Evidently en quelques lignes.** Evidently est une bibliothèque Python qui compare deux jeux de données, une référence et un jeu courant, et calcule des métriques de performance et de dérive. Aucun autre module n'est nécessaire pour l'utiliser ici. Gardez les versions indiquées dans `src/api/requirements.txt` : Evidently 0.7.23 ne fonctionne pas avec pandas 3.
+
+        ```python
+        from evidently import Report, Dataset, DataDefinition, Regression
+        from evidently.metrics import RMSE
+        from evidently.presets import DataDriftPreset
+
+        definition = DataDefinition(
+            numerical_columns=["temp"],
+            categorical_columns=["season"],
+            regression=[Regression(target="cnt", prediction="prediction")],
+        )
+        report = Report([RMSE(), DataDriftPreset()])
+        snapshot = report.run(
+            current_data=Dataset.from_pandas(current_df, data_definition=definition),
+            reference_data=Dataset.from_pandas(reference_df, data_definition=definition),
+        )
+        for metric in snapshot.dict()["metrics"]:
+            print(metric["metric_name"], metric["value"])
+        ```
+
+        La plupart des valeurs sont de simples nombres. `MAE()` renvoie un dictionnaire (`mean`, `std`), et `DataDriftPreset` renvoie d'abord `DriftedColumnsCount`, un dictionnaire lui aussi (`count`, `share`) : c'est la part des colonnes dont la distribution a changé.
     *   Exposez toutes ces métriques via l'endpoint `/metrics`.
 *   Configurez `deployment/prometheus/prometheus.yml` pour :
     *   Scraper votre API `bike-api`.
@@ -87,7 +118,8 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
 *   Configurez Grafana pour qu'il soit lancé avec Docker Compose.
 *   **Implémentez le "Dashboards as Code" :**
     *   Créez un dossier `deployment/grafana/dashboards/` et placez-y des fichiers JSON de dashboards préalablement crées (par vous même via l'interface, récupérés sur le Hub Grafana, etc.).
-    *   Configurez le provisioning de Grafana via un fichier YAML (par exemple, `deployment/grafana/provisioning/dashboards.yaml`) pour qu'il charge automatiquement ces dashboards au démarrage.
+    *   Configurez le provisioning de Grafana via un fichier YAML (par exemple, `deployment/grafana/provisioning/dashboards/dashboards.yaml`) pour qu'il charge automatiquement ces dashboards au démarrage.
+    *   Fixez un `uid` explicite pour la source de données dans `datasources.yaml`, et reprenez le même dans vos dashboards et vos alertes : sinon, les panels restent vides sur une autre machine.
 *   **Créez trois dashboards distinct :**
     *   **Dashboard "API Performance" :** Doit inclure des panels pour le taux de requêtes, la latence (P95), et le taux d'erreur de votre API.
     *   **Dashboard "Model Performance & Drift" :** Doit inclure des panels pour les scores du modèle (`model_rmse_score`, `model_mae_score`, `model_r2_score`, etc.) et la métrique personnalisée que vous avez choisie (ex: score de dérive de données).
@@ -99,6 +131,7 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
 
 *   Vous devez avoir une alerte configurée dans Prometheus, comme demandé plus haut.
 *   **Configurez au moins une alerte directement dans l'interface de Grafana.** Cette alerte doit être basée sur une métrique ML (ex: si le RMSE du modèle dépasse un seuil, ou si votre métrique de dérive choisie indique un problème).
+    *   Une alerte créée dans l'interface n'existe que dans votre propre Grafana. Exportez-la au format YAML (bouton "Export rules", comme au chapitre 3) et placez-la dans `deployment/grafana/provisioning/alerting/alert_rules.yaml` : elle fait alors partie de votre archive et Grafana la charge au démarrage. Si elle utilise un "contact point" que vous avez créé, exportez-le aussi, comme au chapitre 3 : sinon, Grafana refuse de démarrer sur une autre machine. Utilisez une adresse fictive, car le fichier l'affiche en clair.
 
 **V. Simulation de Trafic et Évaluation :**
 
@@ -112,7 +145,7 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
 *   Le projet doit contenir un **`Makefile` à la racine** avec les cibles suivantes :
     *   `all` : Pour démarrer tous les services (API, Prometheus, Grafana, Node Exporter).
     *   `stop` : Pour arrêter tous les services.
-    *   `evaluation` : Pour exécuter le script `run_evaluation.py`, qui mettra à jour les métriques dans Prometheus.
+    *   `evaluation` : Pour exécuter le script `run_evaluation.py`, qui mettra à jour les métriques dans Prometheus. Attendez que l'API réponde sur le port 8080 avant de la lancer : le modèle est entraîné au démarrage de l'API.
     *   `fire-alert` : Pour déclencher intentionnellement une des alertes que vous avez configurées (ex: un endpoint `/trigger-drift` dans votre API qui simule une dérive en retournant des valeurs extrêmes à Evidently, ou en forçant le RMSE à être très élevé pour un petit lot de données). Vous devrez justifier quelle alerte est testée.
 
 ---
@@ -123,8 +156,14 @@ Pour réussir cet examen, vous devrez implémenter les points suivants :
 
 ```
 ├── deployment
-│   ├── prometheus/
-│   │   └── prometheus.yml
+│   ├── grafana/
+│   │   └── provisioning/
+│   │       ├── dashboards/
+│   │       │   └── dashboards.yaml
+│   │       └── datasources/
+│   │           └── datasources.yaml
+│   └── prometheus/
+│       └── prometheus.yml
 ├── src/
 │   ├── api/
 │   │   ├── Dockerfile
@@ -179,7 +218,7 @@ To succeed in this exam, you will need to implement the following points:
 
 **II. API Instrumentation and Metrics Collection in Prometheus:**
 
-*   In the file `api/main.py`:
+*   In the file `src/api/main.py`:
     *   Define and increment the following metrics (using `prometheus_client` and your `CollectorRegistry`):
         *   `api_requests_total` (Counter, with labels `endpoint`, `method`, `status_code`).
         *   `api_request_duration_seconds` (Histogram, with labels `endpoint`, `method`, `status_code`).
@@ -193,6 +232,29 @@ To succeed in this exam, you will need to implement the following points:
         *   It will execute an **Evidently report** (`RegressionPreset` or `DataDriftPreset`) using the January data (reference) and the provided "current" data.
         *   **It will extract the `RMSE`, `MAE`, `R2Score`, and your chosen metric** from the Evidently report results (use the Evidently documentation or the structure of `Report` / `Snapshot` / `Metric` objects for this) and update the corresponding Prometheus `Gauge` or `Counter`.
         *   The class `EvaluationReportOutput` gives you an example of the expected output format.
+
+        > **Evidently in a few lines.** Evidently is a Python library that compares two datasets, a reference and a current one, and computes performance and drift metrics. You do not need any other module to use it here. Keep the versions given in `src/api/requirements.txt`: Evidently 0.7.23 does not work with pandas 3.
+
+        ```python
+        from evidently import Report, Dataset, DataDefinition, Regression
+        from evidently.metrics import RMSE
+        from evidently.presets import DataDriftPreset
+
+        definition = DataDefinition(
+            numerical_columns=["temp"],
+            categorical_columns=["season"],
+            regression=[Regression(target="cnt", prediction="prediction")],
+        )
+        report = Report([RMSE(), DataDriftPreset()])
+        snapshot = report.run(
+            current_data=Dataset.from_pandas(current_df, data_definition=definition),
+            reference_data=Dataset.from_pandas(reference_df, data_definition=definition),
+        )
+        for metric in snapshot.dict()["metrics"]:
+            print(metric["metric_name"], metric["value"])
+        ```
+
+        Most of the values are plain numbers. `MAE()` returns a dictionary (`mean`, `std`), and `DataDriftPreset` first returns `DriftedColumnsCount`, a dictionary too (`count`, `share`): this is the share of columns whose distribution has changed.
     *   Expose all these metrics via the `/metrics` endpoint.
 *   Configure `deployment/prometheus/prometheus.yml` to:
     *   Scrape your API `bike-api`.
@@ -204,7 +266,8 @@ To succeed in this exam, you will need to implement the following points:
 *   Configure Grafana to run with Docker Compose.
 *   **Implement "Dashboards as Code":**
     *   Create a folder `deployment/grafana/dashboards/` and place JSON files of dashboards previously created (by yourself via the interface, retrieved from the Grafana Hub, etc.) in it.
-    *   Configure Grafana provisioning via a YAML file (for example, `deployment/grafana/provisioning/dashboards.yaml`) to automatically load these dashboards on startup.
+    *   Configure Grafana provisioning via a YAML file (for example, `deployment/grafana/provisioning/dashboards/dashboards.yaml`) to automatically load these dashboards on startup.
+    *   Set an explicit `uid` for the data source in `datasources.yaml`, and use the same one in your dashboards and alerts: otherwise the panels stay empty on another machine.
 *   **Create three distinct dashboards:**
     *   **Dashboard "API Performance":** Must include panels for request rate, latency (P95), and error rate of your API.
     *   **Dashboard "Model Performance & Drift":** Must include panels for model scores (`model_rmse_score`, `model_mae_score`, `model_r2_score`, etc.) and the custom metric you have chosen (e.g., data drift score).
@@ -216,6 +279,7 @@ To succeed in this exam, you will need to implement the following points:
 
 *   You must have an alert configured in Prometheus, as requested above.
 *   **Configure at least one alert directly in the Grafana interface.** This alert should be based on an ML metric (e.g., if the model's RMSE exceeds a threshold, or if your chosen drift metric indicates a problem).
+    *   An alert created in the interface only exists in your own Grafana. Export it in YAML format ("Export rules" button, as in chapter 3) and place it in `deployment/grafana/provisioning/alerting/alert_rules.yaml`: it is then part of your archive and Grafana loads it at startup. If it uses a contact point that you created, export it as well, as in chapter 3: otherwise Grafana refuses to start on another machine. Use a fictitious address, because the file shows it in plain text.
 
 **V. Traffic Simulation and Evaluation:**
 
@@ -229,5 +293,5 @@ To succeed in this exam, you will need to implement the following points:
 *   The project must contain a **`Makefile` at the root** with the following targets:
     *   `all`: To start all services (API, Prometheus, Grafana, Node Exporter).
     *   `stop`: To stop all services.
-    *   `evaluation`: To run the `run_evaluation.py` script, which will update the metrics in Prometheus.
+    *   `evaluation`: To run the `run_evaluation.py` script, which will update the metrics in Prometheus. Wait until the API answers on port 8080 before you run it: the model is trained when the API starts.
     *   `fire-alert`: To intentionally trigger one of the alerts you have configured (e.g., an endpoint `/trigger-drift` in your API that simulates drift by returning extreme values to Evidently, or by forcing the RMSE to be very high for a small batch of data). You will need to justify which alert is being tested.
